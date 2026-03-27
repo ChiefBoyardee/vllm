@@ -12,6 +12,10 @@ This repository is a **GitHub fork** of [vllm-project/vllm](https://github.com/v
 - `main` — tracks `upstream/main` via merge or rebase on a regular cadence. Do not force-push shared tracking branches.
 - `feature/rotorquant-*` — all RotorQuant integration work lands here first, then merge to `main` when stable.
 
+**Current integration branch:** `feature/rotorquant-integration` (pushed to `origin`).
+
+> If GitHub Issues are disabled on the fork, use [docs/ROTORQUANT_TRACKING_ISSUE.md](docs/ROTORQUANT_TRACKING_ISSUE.md) as the tracking template (or enable Issues in repo settings).
+
 ## Design / tracking
 
 - Integration design: [docs/rotorquant.md](docs/rotorquant.md)
