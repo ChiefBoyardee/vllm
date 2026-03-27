@@ -278,6 +278,26 @@ class Attention(nn.Module, AttentionLayerBase):
         self.quant_config = quant_config
         self.layer_name = prefix
 
+        self.rotorquant_layer_meta: dict[str, Any] | None = None
+        if kv_cache_dtype == "rotorquant" and model_config is not None:
+            from vllm.model_executor.models.utils import extract_layer_index
+
+            try:
+                rq_layer_idx = extract_layer_index(prefix)
+            except (ValueError, TypeError, AttributeError):
+                rq_layer_idx = -1
+            if rq_layer_idx >= 0:
+                self.rotorquant_layer_meta = model_config.get_rotorquant_layer_meta(
+                    rq_layer_idx
+                )
+            if self.rotorquant_layer_meta is not None and envs.VLLM_ROTORQUANT_TRACE:
+                logger.info_once(
+                    "RotorQuant layer metadata %s: %s",
+                    prefix,
+                    self.rotorquant_layer_meta,
+                    scope="local",
+                )
+
         self.num_heads = num_heads
         self.head_size = head_size
         self.head_size_v = self.head_size if head_size_v is None else head_size_v
@@ -416,6 +436,7 @@ class Attention(nn.Module, AttentionLayerBase):
         """
         if self.calculate_kv_scales:
             torch.ops.vllm.maybe_calc_kv_scales(query, key, value, self.layer_name)
+        self._maybe_rotorquant_trace_decode(int(query.shape[0]))
         output_dtype = query.dtype
         if self.query_quant is not None:
             # quantizing with a simple torch operation enables
@@ -498,6 +519,32 @@ class Attention(nn.Module, AttentionLayerBase):
                 return torch.ops.vllm.unified_attention(
                     query, key, value, self.layer_name
                 )
+
+    def _maybe_rotorquant_trace_decode(self, num_tokens: int) -> None:
+        if self.kv_cache_dtype != "rotorquant" or not envs.VLLM_ROTORQUANT_TRACE:
+            return
+        meta = self.rotorquant_layer_meta
+        if meta is None:
+            return
+        hd = int(meta["kv_head_dim"])
+        from vllm.rotorquant.accounting import (
+            estimate_fp16_kv_bytes,
+            estimate_packed_rotorquant_bytes,
+        )
+
+        n_chunks = max(1, hd // 3)
+        fp_b = estimate_fp16_kv_bytes(num_tokens, self.num_kv_heads, hd)
+        pk_b = estimate_packed_rotorquant_bytes(
+            num_tokens, self.num_kv_heads, hd, n_chunks=n_chunks
+        )
+        logger.debug_once(
+            "RotorQuant byte estimate layer=%s tokens=%d fp16_kv=%d packed_est=%d",
+            self.layer_name,
+            num_tokens,
+            fp_b,
+            pk_b,
+            scope=f"vllm_rotorquant_{self.layer_name}",
+        )
 
     def calc_kv_scales(self, query, key, value):
         self._q_scale.copy_(torch.abs(query).max() / self.q_range)

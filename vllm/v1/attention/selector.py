@@ -70,6 +70,12 @@ def get_attn_backend(
 
     vllm_config = get_current_vllm_config()
 
+    effective_kv_cache_dtype = kv_cache_dtype
+    if kv_cache_dtype == "rotorquant":
+        mc = vllm_config.model_config
+        dt = mc.dtype if mc is not None else torch.float16
+        effective_kv_cache_dtype = "bfloat16" if dt == torch.bfloat16 else "float16"
+
     cache_config = vllm_config.cache_config
     if cache_config is not None and cache_config.user_specified_block_size:
         block_size = cache_config.block_size
@@ -79,7 +85,7 @@ def get_attn_backend(
     attn_selector_config = AttentionSelectorConfig(
         head_size=head_size,
         dtype=dtype,
-        kv_cache_dtype=cast(CacheDType | None, kv_cache_dtype),
+        kv_cache_dtype=cast(CacheDType | None, effective_kv_cache_dtype),
         block_size=block_size,
         use_mla=use_mla,
         has_sink=has_sink,

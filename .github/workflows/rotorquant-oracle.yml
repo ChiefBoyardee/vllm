@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Optional: verify oracle schema string is reachable from published package.
+name: RotorQuant oracle (optional)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'vllm/rotorquant/**'
+      - 'vllm/config/cache.py'
+      - 'vllm/v1/attention/selector.py'
+
+permissions:
+  contents: read
+
+jobs:
+  oracle-schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install lightweight deps
+        run: pip install pytest torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Local rotorquant tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: pytest -q tests/v1/test_rotorquant_kv.py
+      - name: Cross-check oracle schema (pip install from GitHub)
+        run: |
+          pip install "rotorquant-poc @ git+https://github.com/ChiefBoyardee/qwen-rotor-quantizer.git"
+          python -c "from rotorquant.schema import ROTORQUANT_PACKED_SCHEMA_VERSION as o; from vllm.rotorquant.accounting import ROTORQUANT_PACKED_SCHEMA_VERSION as v; print('oracle', o, 'vllm_fork', v); assert o == v, (o, v)"

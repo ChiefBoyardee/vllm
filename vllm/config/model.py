@@ -1197,6 +1197,34 @@ class ModelConfig:
     def get_head_size(self) -> int:
         return self.model_arch_config.head_size
 
+    def get_hybrid_layer_type_for_layer(self, layer_idx: int) -> str | None:
+        """Return HF ``layer_types`` entry when present (e.g. Qwen hybrid)."""
+        lt = getattr(self.hf_text_config, "layer_types", None)
+        if lt is None:
+            lt = getattr(self.hf_config, "layer_types", None)
+        if not lt or layer_idx < 0 or layer_idx >= len(lt):
+            return None
+        return lt[layer_idx]
+
+    def get_rotorquant_kv_head_dim_for_layer(self, layer_idx: int) -> int | None:
+        """KV head dimension used for RotorQuant bookkeeping (128 linear / 256 full)."""
+        lt = self.get_hybrid_layer_type_for_layer(layer_idx)
+        if lt == "linear_attention":
+            return int(getattr(self.hf_text_config, "linear_key_head_dim", 128))
+        if lt == "full_attention":
+            return self.get_head_size()
+        return None
+
+    def get_rotorquant_layer_meta(self, layer_idx: int) -> dict[str, Any] | None:
+        """Per-layer metadata for experimental RotorQuant adapters."""
+        lt = self.get_hybrid_layer_type_for_layer(layer_idx)
+        if lt is None:
+            return None
+        d = self.get_rotorquant_kv_head_dim_for_layer(layer_idx)
+        if d is None:
+            d = self.get_head_size()
+        return {"layer_idx": layer_idx, "layer_type": lt, "kv_head_dim": d}
+
     def get_total_num_kv_heads(self) -> int:
         """Returns the total number of KV heads."""
         return self.model_arch_config.total_num_kv_heads

@@ -20,6 +20,9 @@ CacheDType = Literal[
     "fp8_e5m2",
     "fp8_inc",
     "fp8_ds_mla",
+    # Experimental (fork): logical dtype; physical paged KV stays model dtype until
+    # fused kernels land. See docs/rotorquant.md
+    "rotorquant",
 ]
 MambaDType = Literal["auto", "float32", "float16"]
 MambaCacheMode = Literal["all", "align", "none"]
@@ -229,5 +232,12 @@ class CacheConfig:
                 "memory footprint and boosts the performance. "
                 "Meanwhile, it may cause accuracy drop without a proper "
                 "scaling factor."
+            )
+        if cache_dtype == "rotorquant":
+            logger.info(
+                "RotorQuant KV mode: experimental packed-KV path is not yet "
+                "wired into paged attention; serving uses standard KV in "
+                "model dtype. Byte estimates and hooks are for integration "
+                "testing — see docs/rotorquant.md"
             )
         return cache_dtype

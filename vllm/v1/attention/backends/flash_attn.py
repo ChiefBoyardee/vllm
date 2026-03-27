@@ -66,6 +66,7 @@ class FlashAttentionBackend(AttentionBackend):
         "auto",
         "float16",
         "bfloat16",
+        "rotorquant",
     ]
 
     @staticmethod
@@ -167,7 +168,7 @@ class FlashAttentionBackend(AttentionBackend):
             return True
         if kv_cache_dtype.startswith("fp8"):
             return flash_attn_supports_fp8()
-        return kv_cache_dtype in ["auto", "float16", "bfloat16"]
+        return kv_cache_dtype in ["auto", "float16", "bfloat16", "rotorquant"]
 
     @classmethod
     def supports_sink(cls) -> bool:
